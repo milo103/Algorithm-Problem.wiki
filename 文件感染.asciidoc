@@ -1,90 +1,215 @@
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.util.Scanner;
 
+public class UserSolution {
 
-public class Solution {
-
-	private static final int CMD_ADD = 1;
-	private static final int CMD_MOVE = 2;
-	private static final int CMD_INFECT = 3;
-	private static final int CMD_RECOVER = 4;
-	private static final int CMD_REMOVE = 5;
-	static  UserSolution fileInfectSolution;
-
-	public static void main(String[] args) throws FileNotFoundException {
-		Scanner sc = new Scanner(new File("src/sample_input.txt"));
-		int totalScore = 0;
-		int T = sc.nextInt();
-		int k =0;
-		for (int t = 1; t <= T; t++) {
-			fileInfectSolution = new UserSolution();
-			fileInfectSolution.init();
-			if(t==2)
-				k=2;
-			int score = run(sc);
-			System.out.println("#" + t + " " + score);
-			totalScore += score;
+	static int index =0;
+	static int SIZE = 40000;
+	final static int root_key = 10000;
+	static Node []hashpool = new Node[SIZE+10];
+	static Node []head = new Node[SIZE+10];
+	static Node root ;
+	
+	public static class Node{
+		boolean isfile;
+	    int filesize;
+		int oldsize;
+		int id;
+		
+		Node parent;
+		Node child;
+		Node brother;
+		Node next;
+	}
+	
+	Node getNewnode(){
+		index++;
+		return hashpool[index-1];
+	}
+	
+	public static void init(){
+		index =0;
+		for(int i =0;i< SIZE+10;i++){
+			head[i] = new Node();
+			hashpool[i]=new Node();
 		}
-		System.out.println("Total Score :" + totalScore);
+		
+		root = new Node();
+		root.id = root_key;
+		
+		insert(root,head[root_key]);
+	}
+	
+	public static int getKey(int values){
+		return values%(SIZE+10);
 	}
 
-	public static int run(Scanner sc) {
-		int score = 0;
-		int N = sc.nextInt();
-
-		for (int i = 0; i < N; i++) {
-			int cmd = sc.nextInt();
-			int ret = 0;
-
-			switch (cmd) {
-			case CMD_ADD: {
-				int id = sc.nextInt();
-				int pid = sc.nextInt();
-				int fileSize = sc.nextInt();
-				int abc =0;
-				if(id == 80161)
-					abc=1;
-				ret = fileInfectSolution.add(id, pid, fileSize);
-				
-				break;
+	private Node getNodebyhash(int keypid) {
+		int id = getKey(keypid);
+		Node newnode = head[id].next;
+		while(newnode != null){
+			if(newnode.id == id){
+				return newnode;
 			}
-			case CMD_MOVE: {
-				int id = sc.nextInt();
-				int pid = sc.nextInt();
-				ret = fileInfectSolution.move(id, pid);
-				break;
-			}
-			case CMD_INFECT: {
-				int id = sc.nextInt();
-				ret = fileInfectSolution.infect(id);
-				break;
-			}
-			case CMD_RECOVER: {
-				int id = sc.nextInt();
-				ret = fileInfectSolution.recover(id);
-				break;
-			}
-			case CMD_REMOVE: {
-				int id = sc.nextInt();
-//				if(id == 2743){
-//					System.out.println();
-//				}
-				ret = fileInfectSolution.remove(id);
-				break;
-			}
-			}
-			
-			
-
-			int checkSum = sc.nextInt();
-			//if(checkSum != ret)
-			//System.out.println(cmd +" this line is :"+ret + " checkSum "+ checkSum +" "+ fileInfectSolution.getObject()); 
-			if (ret == checkSum){
-				score++;
-			}
+			newnode = newnode.next;
 		}
-		return score;
+		return null;
 	}
 
+	private Node createNewnode(int id, int filesize) {
+		Node newnode = getNewnode();
+		newnode.id = id;
+		if(filesize!=0){
+			newnode.filesize = filesize;
+			newnode.oldsize = filesize;
+			newnode.isfile = true;
+		}else{
+			newnode.isfile = false;
+		}
+		return newnode;
+	}
+	
+	public int add(int id, int pid, int fileSize) {
+		Node pidnode = getNodebyhash(pid);
+		int key = getKey(id);
+		Node newnode = createNewnode(key,fileSize);
+
+		newnode.brother = pidnode.child;
+		newnode.parent = pidnode;
+		pidnode.child = newnode;
+		
+		insert(newnode,head[key]);
+		
+		return getsize(pidnode);
+	}
+	
+	public static int getfilenum(Node node){
+		int num =0;
+		if(node.filesize !=0)
+			return 1;
+		Node current = node.child;
+
+		while(current != null){
+			num += getfilenum(current);
+			current = current.brother;
+		}
+		return num;
+	}
+
+	static void insert(Node newnode, Node parentnode){
+		newnode.next = parentnode.next;
+		parentnode.next = newnode;
+	}
+	
+	public int move(int id, int pid) {
+		Node movenode = getNodebyhash(id);		
+		Node newparentnode = getNodebyhash(pid);
+		
+		if(movenode.parent.child == movenode){
+			movenode.parent.child = movenode.brother;
+		}else{
+			Node current = movenode.parent.child;
+			while(current.brother != movenode){
+				current = current.brother;
+			}
+			current.brother = movenode.brother;
+		}
+
+		movenode.parent = newparentnode;
+		movenode.brother = newparentnode.child;	
+		newparentnode.child = movenode;
+		
+		return getsize(newparentnode);
+
+	}
+	
+	public int remove(int id) {
+		Node movenode = getNodebyhash(id);		
+		Node parentnode = movenode.parent;
+
+		if(parentnode.child == movenode){
+			parentnode.child = movenode.brother;
+		}else{
+			Node current = parentnode.child;
+			while(current.brother != movenode){
+				current = current.brother;
+			}
+			current.brother = movenode.brother;
+		}
+		
+		return getsize(movenode);
+	}
+
+	public int recover(int id) {
+		Node node = getNodebyhash(id);
+		updatReover(node);
+		return getsize(node);
+	}
+	
+	public void updatReover(Node node){
+		if(node.filesize!=0){
+			node.filesize = node.oldsize;
+			return ;
+		}
+		Node current = node.child;
+		while(current!=null){
+			updatReover(current);
+			current = current.brother;
+		}
+	}
+
+	public int infect(int id) {
+		int totalsize = getsize(root);
+		if(totalsize ==0)
+			return 0;
+		
+		Node infectnode = getNodebyhash(id);
+		int num = getfilenum(root);
+		int addsize = totalsize/num;
+		
+		
+		updateInfect(infectnode, addsize);
+		
+		return getsize(infectnode);
+	}
+	
+	private void updateInfect(Node node, int addsize) {
+		if(node.filesize !=0){
+			node.filesize += addsize;
+			return ;
+		}
+		Node current = node.child;
+		
+		while(current!= null){
+			updateInfect(current,addsize);
+			current = current.brother;
+		}
+	}
+
+	public int getsize(Node pidnode) {
+		int total =0;
+		if(pidnode.filesize!=0 )
+			return pidnode.filesize;
+
+		Node current = pidnode.child;	
+		
+		while(current != null){
+			total += getsize(current);
+			current = current.brother;
+		}		
+		
+		return total;
+	}
+	
+	public String getObject(){
+		
+		StringBuilder sb= new StringBuilder();
+		int totalsize = getsize(root);
+		if(totalsize ==0)
+			return sb.append("totalsize: 0 file num: 0").toString();
+		
+		int num = getfilenum(root);
+		int addsize = totalsize/num;	
+		 sb.append("totalsize: "+totalsize +" file num: "+num +" addsize "+ addsize);
+		return sb.toString();
+	}
+	
 }
